@@ -23,6 +23,8 @@ let clientKeys: Record<string, string> = {};
 let table: Record<string, [string, string]> = {};
 let iconNames: Record<string, string> = {};
 let auditNames: Record<string, string> = {};
+interface ItemSearchEntry { itemId: number; name: string; haystack: string }
+let searchIndex: ItemSearchEntry[] | null = null;
 
 /**
  * Server itemId -> the id items.pt-BR.json uses. That file follows the 2017 pack numbering, which differs from the
@@ -36,10 +38,11 @@ export function setClientIdMap(fn: ((itemId: number) => number) | null): void { 
 export function setItemNameProvider(p: ItemNameProvider | null): void { provider = p; }
 
 /** Server snapshot (tests/Node pass the parsed JSON; the browser uses loadItemNames()). */
-export function setItemNameTable(json: { names: Record<string, [string, string]> }): void { table = json.names ?? {}; }
+export function setItemNameTable(json: { names: Record<string, [string, string]> }): void { table = json.names ?? {}; searchIndex = null; }
 
 /** items.pt-BR.json: `{ "<itemId>": { name, desc, key } }` -> names only. */
 export function setClientItemNames(json: Record<string, { name?: string; key?: string }>): void {
+  searchIndex = null;
   client = {};
   clientKeys = {};
   for (const [id, v] of Object.entries(json)) {
@@ -49,10 +52,10 @@ export function setClientItemNames(json: Record<string, { name?: string; key?: s
 }
 
 /** complete-items-2017.json `names` (charaSupport.ts). */
-export function setAuditItemNames(names: Record<string, string>): void { auditNames = names; }
+export function setAuditItemNames(names: Record<string, string>): void { auditNames = names; searchIndex = null; }
 
 /** Names from icon index (`icons[id].name`). */
-export function setIconNames(names: Record<string, string>): void { iconNames = names; }
+export function setIconNames(names: Record<string, string>): void { iconNames = names; searchIndex = null; }
 
 let loading: Promise<void> | null = null;
 /** Browser: client names (fetch) + server snapshot (lazy chunk, ~400 KB) when a meta screen opens. */
@@ -106,22 +109,37 @@ export function searchItemNames(query: string, limit = 20): ItemNameSearchResult
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const terms = q.split(/\s+/);
-  const byId = new Map<number, string>();
-  const add = (idText: string, name: string | undefined) => {
-    const itemId = Number(idText);
-    if (!Number.isInteger(itemId) || itemId <= 0 || byId.has(itemId) || !ok(name)) return;
-    const haystack = `${name.toLowerCase()} ${idText}`; if (terms.every((term) => haystack.includes(term))) byId.set(itemId, name);
+  if (!searchIndex) {
+    const byId = new Map<number, string>();
+    const add = (idText: string, name: string | undefined) => {
+      const itemId = Number(idText);
+      if (!Number.isInteger(itemId) || itemId <= 0 || byId.has(itemId) || !ok(name)) return;
+      byId.set(itemId, name);
+    };
+    for (const [id, value] of Object.entries(table)) add(id, value?.[0]);
+    for (const [id, name] of Object.entries(auditNames)) add(id, name);
+    for (const [id, name] of Object.entries(iconNames)) add(id, name);
+    for (const [id, name] of Object.entries(client)) add(id, name);
+    searchIndex = [...byId.entries()].map(([itemId, name]) => ({
+      itemId,
+      name,
+      haystack: `${name.toLowerCase()} ${itemId}`,
+    }));
+  }
+  const compare = (a: ItemSearchEntry, b: ItemSearchEntry) => {
+    const aStarts = a.haystack.startsWith(q) ? 0 : 1;
+    const bStarts = b.haystack.startsWith(q) ? 0 : 1;
+    return aStarts - bStarts || a.name.localeCompare(b.name) || a.itemId - b.itemId;
   };
-  for (const [id, value] of Object.entries(table)) add(id, value?.[0]);
-  for (const [id, name] of Object.entries(auditNames)) add(id, name);
-  for (const [id, name] of Object.entries(iconNames)) add(id, name);
-  for (const [id, name] of Object.entries(client)) add(id, name);
-  return [...byId.entries()]
-    .map(([itemId, name]) => ({ itemId, name }))
-    .sort((a, b) => {
-      const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
-      const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
-      return aStarts - bStarts || a.name.localeCompare(b.name) || a.itemId - b.itemId;
-    })
-    .slice(0, limit);
+  const best: ItemSearchEntry[] = [];
+  for (const entry of searchIndex) {
+    if (!terms.every((term) => entry.haystack.includes(term))) continue;
+    let at = best.findIndex((candidate) => compare(entry, candidate) < 0);
+    if (at < 0) at = best.length;
+    if (at < limit) {
+      best.splice(at, 0, entry);
+      if (best.length > limit) best.pop();
+    }
+  }
+  return best.map(({ itemId, name }) => ({ itemId, name }));
 }
