@@ -69,8 +69,9 @@ function harvestCleanRealm(): void {
     if (w) {
       clean.websocket = w.WebSocket;
       clean.fetchFn = w.fetch;
-      clean.xhrOpen = w.XMLHttpRequest?.prototype?.open;
-      clean.xhrSend = w.XMLHttpRequest?.prototype?.send;
+      const xhr = w.XMLHttpRequest as typeof XMLHttpRequest | undefined;
+      clean.xhrOpen = xhr?.prototype?.open;
+      clean.xhrSend = xhr?.prototype?.send;
       clean.perfNow = w.performance?.now;
       clean.raf = w.requestAnimationFrame;
       clean.caf = w.cancelAnimationFrame;

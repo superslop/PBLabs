@@ -29,6 +29,19 @@ const distIndex = resolve(root, process.env.PB_DIST || 'dist', 'index.html');
 const POSTGRES_PORT = 5433;
 const WEB_PORT = Number(process.env.PB_WEB_PORT) || 8000;
 
+function readDbMode() {
+  if (process.env.PB_DB) return process.env.PB_DB.toLowerCase();
+  try {
+    const envText = readFileSync(resolve(serverDir, '.env.local'), 'utf8');
+    const match = envText.match(/^\s*PB_DB\s*=\s*["']?([^"'\s#]+)/m);
+    return match ? match[1].toLowerCase() : 'postgres';
+  } catch {
+    return 'postgres';
+  }
+}
+
+const DB_MODE = readDbMode();
+
 // Production env: no dev-ops flag (dev-all sets PB_DEV_OPS=1), NODE_ENV=production unless already set.
 const baseEnv = { ...process.env };
 delete baseEnv.PB_DEV_OPS;
@@ -129,7 +142,9 @@ function startService(svc) {
 async function main() {
   if (process.argv.includes('--status')) return statusCmd();
 
-  if (process.argv.includes('--docker')) {
+  if (DB_MODE === 'sqlite') {
+    console.log(color('sup', '[sup] using SQLite database (PB_DB=sqlite); PostgreSQL/Docker not required'));
+  } else if (process.argv.includes('--docker')) {
     await startPostgres();
   } else {
     console.log(color('sup', `[sup] skipping docker (default), assuming postgres is running on port ${POSTGRES_PORT}...`));
@@ -160,7 +175,7 @@ async function main() {
   console.log(color('sup', '[sup] starting production services...'));
   console.log(color('sup', `[sup]    game:    http://localhost:${WEB_PORT}/   (static dist, no vite)`));
   console.log(color('sup', '[sup]    web:     ws://localhost:8090/  (/tcp /signal, http /api)'));
-  console.log(color('sup', `[sup]    auth ws:  :39290    game ws: :39291-39293    postgres: :${POSTGRES_PORT}`));
+  console.log(color('sup', `[sup]    auth ws:  :39290    game ws: :39291-39293    database: ${DB_MODE === 'sqlite' ? 'SQLite' : `postgres :${POSTGRES_PORT}`}`));
 
   let shuttingDown = false;
   const procs = new Map();
