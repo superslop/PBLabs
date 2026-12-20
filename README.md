@@ -5,7 +5,7 @@
 An unofficial, open-source web version of Point Blank—an experiment to bring the desktop gaming experience directly into a web browser.
 
 - **Client:** TypeScript, Vite, three.js, Rapier
-- **Server:** TypeScript (Original Point Blank protocol & PostgreSQL)
+- **Server:** TypeScript (Original Point Blank protocol & PostgreSQL, with optional SQLite for local/offline hosting)
 - **Matchmaking:** Peer-to-peer via WebRTC, with failover, handoff and rejoin
 - **Game modes:** Deathmatch, Bomb Mission, Destroy, HeadHunter, Chaos, the Sniper / Shotgun / Knife presets, and bots
 - **Lobby & rooms:** server and channel select, room create/join with rules, countdown, AI seats, vote-kick and vote-leader
@@ -23,7 +23,7 @@ An unofficial, open-source web version of Point Blank—an experiment to bring t
 | Component | Description |
 | :--- | :--- |
 | **Node.js** | Version 22.18+ (Node 24 recommended) |
-| **Database** | PostgreSQL 16+ or Docker (Port `5433` / `5432`) |
+| **Database** | PostgreSQL 16+ or Docker (Port `5433` / `5432`), or SQLite via Node.js for single-process local hosting |
 | **Assets** | [Download](https://github.com/fitri-hy/PBLabs/releases) automatically via `npm run download -- --assets --<tag>` or place assets manually in the `public/assets/` folder |
 
 ---
@@ -62,6 +62,18 @@ npm start
 
 
 5. **Open in browser:** `http://localhost:8000`
+
+### SQLite local/offline mode
+
+For one local server process, PostgreSQL and Docker are not required. Set this in `server/.env.local`:
+
+```
+PB_DB=sqlite
+# Optional; relative paths resolve from server/
+PB_SQLITE_PATH=./pb.sqlite
+```
+
+On first start the server creates `server/pb.sqlite` from `db/sqlite/schema.sql` and `db/sqlite/seed.sql`, including the demo accounts. Keep PostgreSQL for distributed or multi-process hosting. After changing `db/init/*.sql`, regenerate the SQLite files from a fresh seeded PostgreSQL database with `node server/scripts/pg-to-sqlite.mjs` (connection settings come from `PB_DB_HOST`, `PB_DB_PORT`, `PB_DB_NAME`, `PB_DB_USER`, and `PB_DB_PASS`).
 
 ---
 

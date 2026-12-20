@@ -89,6 +89,10 @@ export const config = {
   configDir: CONFIG_DIR,
   intervalEnterRoomAfterKickSeconds: iniInt("Internal", "IntervalEnterRoomAfterKickSeconds", 30),
   dataDir: DATA_DIR,
+  /** PB_DB=postgres (default) or PB_DB=sqlite for single-process local/offline hosting. */
+  dbMode: env("PB_DB", "postgres").toLowerCase(),
+  /** SQLite database file when PB_DB=sqlite; relative paths resolve from server/. */
+  sqlitePath: resolveServerPath(env("PB_SQLITE_PATH", "./pb.sqlite")),
   /** PB_DB_URL (postgres://user:pass@host:port/db, e.g. the Supabase pooler) replaces host/port/name/user/pass below. */
   dbUrl: env("PB_DB_URL", ""),
   /** PB_DB_SSL=1: TLS to Postgres (Supabase, public Cloud SQL); PB_DB_SSL_STRICT=1 also verifies the certificate chain. */

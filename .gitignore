@@ -8,6 +8,8 @@ server/dist/
 .vite/
 /public/assets/
 .env.local
+server/pb.sqlite
+server/pb.sqlite-*
 .vscode/
 .idea/
 .DS_Store

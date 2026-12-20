@@ -1,5 +1,4 @@
-import type { PoolClient } from "pg";
-import { pool } from "../../db.ts";
+import { pool, type DbClient } from "../../db.ts";
 import { generateToken, storedToken } from "./token.ts";
 import { hashPassword, verifyPassword, needsRehash } from "./password.ts";
 import { isReservedNick } from "./validation.ts";
@@ -31,7 +30,7 @@ export async function registerAccount(username: string, password: string, email?
   const accountsPassword = randomAccountsPassword();
   const accountEmail = email?.trim() || `${username}@webclient.local`;
 
-  const client: PoolClient = await pool.connect();
+  const client: DbClient = await pool.connect();
   try {
     await client.query("BEGIN");
 

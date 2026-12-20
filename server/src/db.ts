@@ -1,8 +1,13 @@
-// Postgres access for the TS servers. Same database/schema as the C# servers (DaoManagerSQL, ComDiv.UpdateDB,
-// AccountManager.GetAccountDB); every statement below names the C# code it mirrors.
+// Database access for the TS servers. PostgreSQL is the default and uses the
+// same database/schema as the C# servers (DaoManagerSQL, ComDiv.UpdateDB,
+// AccountManager.GetAccountDB); PB_DB=sqlite selects the local single-file
+// backend in sqliteDb.ts. Every statement below names the C# code it mirrors.
 import pg from "pg";
 import { config } from "./config.ts";
+import { createSqlitePool, type DbClient, type DbPool } from "./sqliteDb.ts";
 import { storedToken, isStoredToken } from "./web/accounts/token.ts";
+
+export type { DbClient, DbPool };
 
 // keepAlive: Docker / the OS drop idle Postgres sockets after a few minutes; without a listener the pool's "error" event (an idle client
 // that died) is uncaught and Node exits: every player is then disconnected at once ("upstream closed") while AFK in a match.
@@ -15,12 +20,25 @@ function dbUrl(): string {
   u.searchParams.delete("sslmode");
   return u.toString();
 }
-export const pool = new pg.Pool({
-  ...(config.dbUrl ? { connectionString: dbUrl() } : config.db),
-  ...(config.dbSsl ? { ssl: { rejectUnauthorized: config.dbSslStrict } } : {}),
-  max: 8, keepAlive: true, keepAliveInitialDelayMillis: 10000,
-});
-pool.on("error", (e) => console.warn(`[db] idle client error (ignored, the pool reconnects): ${e.message}`));
+
+function createPool(): DbPool {
+  if (config.dbMode === "sqlite") {
+    console.log(`[db] SQLite database: ${config.sqlitePath}`);
+    return createSqlitePool(config.sqlitePath);
+  }
+  if (config.dbMode !== "postgres") {
+    throw new Error(`PB_DB must be "postgres" or "sqlite", got "${config.dbMode}"`);
+  }
+  const postgresPool = new pg.Pool({
+    ...(config.dbUrl ? { connectionString: dbUrl() } : config.db),
+    ...(config.dbSsl ? { ssl: { rejectUnauthorized: config.dbSslStrict } } : {}),
+    max: 8, keepAlive: true, keepAliveInitialDelayMillis: 10000,
+  });
+  postgresPool.on("error", (e) => console.warn(`[db] idle client error (ignored, the pool reconnects): ${e.message}`));
+  return postgresPool as unknown as DbPool;
+}
+
+export const pool = createPool();
 
 export interface AccountRow {
   playerId: bigint;
