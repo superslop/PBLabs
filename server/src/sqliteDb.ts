@@ -102,7 +102,10 @@ function translateSql(sql: string, params: unknown[]): { sql: string; params: un
     "group_concat(DISTINCT $1)",
   );
   translated = translated.replace(/\bnow\(\)/gi, "CURRENT_TIMESTAMP");
-  translated = translated.replace(/::[A-Za-z]+(?:\s+[A-Za-z]+)?/g, "");
+  translated = translated.replace(
+    /::(?:double\s+precision|timestamp\s+(?:with|without)\s+time\s+zone|bit\s+varying|[A-Za-z]+)(?:\[\])?/gi,
+    "",
+  );
   translated = translated.replace(/=\s*'True'/g, "= 1").replace(/=\s*'False'/g, "= 0");
   translated = translated.replace(/\btimestamptz\b/gi, "TEXT");
   translated = translated.replace(/\bvarchar\s*\(\d+\)/gi, "TEXT");

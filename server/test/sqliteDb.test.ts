@@ -40,6 +40,16 @@ test("SQLite seed and PostgreSQL dialect translation", async () => {
     );
     assert.equal(updated.rowCount, 1);
 
+    const debit = await pool.query(
+      `UPDATE accounts SET gold = gold + $1::int, cash = cash + $2::int, tags = tags + $3::int
+        WHERE player_id = $4 AND ($1::int >= 0 OR gold >= -$1::int)
+          AND ($2::int >= 0 OR cash >= -$2::int) AND ($3::int >= 0 OR tags >= -$3::int)
+        RETURNING gold, cash, tags`,
+      [0, -76, 0, "1"],
+    );
+    assert.equal(debit.rowCount, 1);
+    assert.equal(debit.rows[0].cash, 86037);
+
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
