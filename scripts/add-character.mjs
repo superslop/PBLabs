@@ -8,7 +8,7 @@
 //     --team blue --base swat_male --item-id 602099
 // Use --override-base instead of --item-id to replace the base character's
 // item mapping for local testing. Use --dry-run to validate only.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -146,9 +146,12 @@ const targetDir = path.join(charsRoot, name);
 mkdirSync(targetDir, { recursive: true });
 copyFileSync(glbPath, path.join(targetDir, "model.glb"));
 for (const file of ["arms_1pv.glb", "ragdoll.json"]) {
-  const source = path.join(charsRoot, baseName, file);
+  const custom = path.join(path.dirname(glbPath), file);
+  const source = existsSync(custom) ? custom : path.join(charsRoot, baseName, file);
   if (existsSync(source)) copyFileSync(source, path.join(targetDir, file));
 }
+const customTextures = path.join(path.dirname(glbPath), "tex");
+if (existsSync(customTextures)) cpSync(customTextures, path.join(targetDir, "tex"), { recursive: true });
 index.chars.push(entry);
 writeFileSync(indexPath, `${JSON.stringify(index, null, 2)}\n`);
 console.log(`Added ${name} to ${indexPath}`);
