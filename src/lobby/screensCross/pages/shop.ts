@@ -134,6 +134,7 @@ export class ShopPage {
   /** the gift popup (shopGiftPopup, Presente) is open: same goods / option as the buy, receiver typed in shopGiftReceiverInput */
   private gift = false;
   private nick: HTMLInputElement | null = null;
+  private search: HTMLInputElement | null = null;
 
   static async create(ctx: PageCtx): Promise<ShopPage> {
     const [shop, popup, detail] = await Promise.all([loadPack("UI_Project_Shop"), loadPack("UI_Project_Popup"), WeaponDetail.create(ctx)]);
@@ -149,6 +150,28 @@ export class ShopPage {
     for (const n of HIDDEN) gui.hide(n);
     for (const [n, k, f] of MONEY_LABELS) { gui.setText(n, `${ctx.str(k, f)} :`); rightAlign(gui, n); }
     const c = ctx.ctl;
+    const shopWin = gui.get("shopWin")?.el;
+    if (shopWin) {
+      const search = document.createElement("input");
+      search.type = "search";
+      search.placeholder = "Search weapon / item";
+      search.maxLength = 40;
+      search.autocomplete = "off";
+      search.spellcheck = false;
+      search.style.cssText = "position:absolute;right:14px;top:34px;width:190px;height:24px;box-sizing:border-box;"
+        + "padding:2px 7px;border:1px solid #5b6b7d;background:rgba(5,10,16,.88);color:#e8f1f8;"
+        + "font:12px Arial,sans-serif;outline:none;z-index:5";
+      search.addEventListener("click", (e) => e.stopPropagation());
+      search.addEventListener("keydown", (e) => e.stopPropagation());
+      search.addEventListener("input", () => {
+        this.confirm = false;
+        this.gift = false;
+        if (c.buy && !c.buy.busy) c.click("buy", "SBN_Cancel");
+        c.input("search", search.value);
+      });
+      shopWin.appendChild(search);
+      this.search = search;
+    }
     const offers = () => (c.session ? shopOffers(c.session.shop, c.menu, ownedPermanentCharas(c.session.player)) : []);
     const sel = (k: number) => offers()[k]?.itemId === c.menu.selected;
     this.grids = {
@@ -263,6 +286,7 @@ export class ShopPage {
     const c = this.ctx.ctl, s = c.session, gui = this.gui, ui = c.menu, str = this.ctx.str;
     const on = c.page === "shop" && !!s;
     gui.show("shopWin", on);
+    if (this.search && document.activeElement !== this.search && this.search.value !== ui.search) this.search.value = ui.search;
     if (!on || !c.buy) { this.confirm = false; this.gift = false; }
     gui.show("shopBuyPopup", on && this.confirm && !!c.buy);
     this.detail.paint(on);

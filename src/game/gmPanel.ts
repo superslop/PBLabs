@@ -258,8 +258,9 @@ export class GmPanel extends Modal {
   private text: HTMLInputElement;
   private log = el("div", "pbg-log");
   private list = el("div", "pbm-list");
-  private giftKind: "gold" | "cash" | "tags" = "gold";
+  private giftKind: "gold" | "cash" | "tags" | "item" = "gold";
   private giftBtns: HTMLElement[] = [];
+  private giftSelf: HTMLElement | null = null;
   private armed: HTMLElement | null = null;
   private paintStealth: (() => void) | null = null;
   private offLine: (() => void) | null = null;
@@ -323,8 +324,8 @@ export class GmPanel extends Modal {
     this.section("Action (value = minutes of silence or days of a ban)", this.amount, acts);
 
     const seg = el("div", "pbm-seg");
-    for (const k of ["gold", "cash", "tags"] as const) {
-      const b = el("div", "pbm-p", k === "gold" ? "Gold" : k === "cash" ? "Cash" : "Tags");
+    for (const k of ["gold", "cash", "tags", "item"] as const) {
+      const b = el("div", "pbm-p", k === "gold" ? "Gold" : k === "cash" ? "Cash" : k === "tags" ? "Tags" : "Item");
       b.addEventListener("click", () => { this.giftKind = k; this.paintGift(); });
       this.giftBtns.push(b);
       seg.appendChild(b);
@@ -333,12 +334,21 @@ export class GmPanel extends Modal {
     const giftGo = el("div", "pbm-btn", "To send");
     giftGo.addEventListener("click", () => {
       const n = Math.trunc(Number(this.gift.value));
-      if (!this.needNick() || !Number.isFinite(n) || n === 0) { this.say("Specify the player and an amount."); return; }
-      this.run(`:player gift ${this.giftKind} ${n} ${qn(this.nick.value.trim())}`);
+      if (!this.needNick() || !Number.isFinite(n) || n === 0) { this.say("Specify the player and an amount / Goods ID."); return; }
+      this.run(this.giftKind === "item"
+        ? `:player xtx cia ${n} ${qn(this.nick.value.trim())}`
+        : `:player gift ${this.giftKind} ${n} ${qn(this.nick.value.trim())}`);
+    });
+    const giftSelf = this.giftSelf = el("div", "pbm-btn", "Give to me");
+    giftSelf.addEventListener("click", () => {
+      const n = Math.trunc(Number(this.gift.value));
+      if (!Number.isFinite(n) || n === 0) { this.say("Specify a Goods ID or Item ID."); return; }
+      this.run(`:player xtx ci ${n}`);
     });
     const giftRow = el("div", "pbg-two");
-    giftRow.append(this.gift, giftGo);
+    giftRow.append(this.gift, giftGo, giftSelf);
     giftGo.style.minWidth = "0";
+    giftSelf.style.minWidth = "0";
     this.section("To give a gift", seg, giftRow);
     this.paintGift();
 
@@ -539,8 +549,10 @@ export class GmPanel extends Modal {
   }
 
   private paintGift(): void {
-    const kinds = ["gold", "cash", "tags"];
+    const kinds = ["gold", "cash", "tags", "item"];
     this.giftBtns.forEach((b, i) => b.classList.toggle("on", kinds[i] === this.giftKind));
+    this.gift.placeholder = this.giftKind === "item" ? "Goods ID / Item ID" : "Amount";
+    if (this.giftSelf) this.giftSelf.style.display = this.giftKind === "item" ? "" : "none";
   }
 
   private run(cmd: string): void {
