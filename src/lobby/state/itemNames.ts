@@ -98,3 +98,30 @@ export function itemName(itemId: number): ItemName {
   if (own) return { name: own[0], source: own[1] };
   return { name: `#${itemId}`, source: "none" };
 }
+
+export interface ItemNameSearchResult { itemId: number; name: string }
+
+/** Search loaded item names by name or exact/partial item ID. Server-table IDs are preferred. */
+export function searchItemNames(query: string, limit = 20): ItemNameSearchResult[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const terms = q.split(/\s+/);
+  const byId = new Map<number, string>();
+  const add = (idText: string, name: string | undefined) => {
+    const itemId = Number(idText);
+    if (!Number.isInteger(itemId) || itemId <= 0 || byId.has(itemId) || !ok(name)) return;
+    const haystack = `${name.toLowerCase()} ${idText}`; if (terms.every((term) => haystack.includes(term))) byId.set(itemId, name);
+  };
+  for (const [id, value] of Object.entries(table)) add(id, value?.[0]);
+  for (const [id, name] of Object.entries(auditNames)) add(id, name);
+  for (const [id, name] of Object.entries(iconNames)) add(id, name);
+  for (const [id, name] of Object.entries(client)) add(id, name);
+  return [...byId.entries()]
+    .map(([itemId, name]) => ({ itemId, name }))
+    .sort((a, b) => {
+      const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+      const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+      return aStarts - bStarts || a.name.localeCompare(b.name) || a.itemId - b.itemId;
+    })
+    .slice(0, limit);
+}

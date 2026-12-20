@@ -6,6 +6,7 @@ import { CHAT_MAX } from "../net/chatClient.ts";
 import type { Input } from "./input.ts";
 import { Modal, el, rankIcon, type PlayerRef } from "./reportPopup.ts";
 import { gmDetector } from "./gmDetector.ts";
+import { loadItemNames, searchItemNames } from "../lobby/state/itemNames.ts";
 import { GM_CHEAT_LABELS, GM_HOTKEYS, gmCheats, resetGmCheats, runGmAction, type GmActionKey, type GmCheatState, type GmToggleKey } from "./gmCheats.ts";
 
 /** opens / closes the panel (lobby and battle); F8: no browser function, not used by the game (F1 help, F2 / F3 chat, F4 debug, F5 GM HUD, F9 GM ids, F10-F12 browser) */
@@ -76,6 +77,10 @@ const CSS = `
 }
 
 .pbg-two { display: flex; gap: 8px; align-items: center; }
+.pbg-item-results { max-height: 180px; overflow: auto; margin-top: 6px; border: 1px solid #2a3447; background: rgba(5,7,10,.85); }
+.pbg-item-result { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; cursor: pointer; color: #c5d0e0; font-size: 13px; }
+.pbg-item-result:hover { background: rgba(255,140,0,.14); color: #fff; }
+.pbg-item-result b { color: #ff8c00; font-weight: 700; }
 .pbg-two > * { flex: 1; min-width: 0; }
 
 .pbg-log {
@@ -261,6 +266,9 @@ export class GmPanel extends Modal {
   private giftKind: "gold" | "cash" | "tags" | "item" = "gold";
   private giftBtns: HTMLElement[] = [];
   private giftSelf: HTMLElement | null = null;
+  private itemSearch: HTMLInputElement;
+  private itemSearchSection: HTMLElement;
+  private itemResults = el("div", "pbg-item-results");
   private armed: HTMLElement | null = null;
   private paintStealth: (() => void) | null = null;
   private offLine: (() => void) | null = null;
@@ -350,6 +358,10 @@ export class GmPanel extends Modal {
     giftGo.style.minWidth = "0";
     giftSelf.style.minWidth = "0";
     this.section("To give a gift", seg, giftRow);
+    this.itemSearch = field("Search weapon / item name", "search", 40);
+    this.itemResults.style.display = "none";
+    this.itemSearch.addEventListener("input", () => void this.paintItemSearch());
+    this.itemSearchSection = this.section("Item search", this.itemSearch, this.itemResults);
     this.paintGift();
 
     this.text = field("Text (up to 44 characters)", "text", CHAT_MAX - ":sendmsg player ".length);
@@ -382,7 +394,7 @@ export class GmPanel extends Modal {
     this.section("Response", this.log);
     this.body.appendChild(this.status);
     this.button("Close", true, () => this.close());
-    for (const inp of [this.nick, this.amount, this.gift, this.text]) inp.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+    for (const inp of [this.nick, this.amount, this.gift, this.itemSearch, this.text]) inp.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
   }
 
 
@@ -553,6 +565,32 @@ export class GmPanel extends Modal {
     this.giftBtns.forEach((b, i) => b.classList.toggle("on", kinds[i] === this.giftKind));
     this.gift.placeholder = this.giftKind === "item" ? "Goods ID / Item ID" : "Amount";
     if (this.giftSelf) this.giftSelf.style.display = this.giftKind === "item" ? "" : "none";
+    if (this.itemSearchSection) this.itemSearchSection.style.display = "";
+  }
+
+  private async paintItemSearch(): Promise<void> {
+    const query = this.itemSearch.value.trim();
+    if (!query) { this.itemResults.replaceChildren(); this.itemResults.style.display = "none"; return; }
+    await loadItemNames();
+    if (this.itemSearch.value.trim() !== query) return;
+    const results = searchItemNames(query, 30);
+    this.itemResults.replaceChildren();
+    if (!results.length) {
+      this.itemResults.appendChild(el("div", "pbg-item-result", "No matching item"));
+    } else {
+      for (const result of results) {
+        const row = el("div", "pbg-item-result");
+        row.append(el("span", "", result.name), el("b", "", String(result.itemId)));
+        row.addEventListener("click", () => {
+          this.giftKind = "item";
+          this.gift.value = String(result.itemId);
+          this.paintGift();
+          this.say(`Selected ${result.name} (${result.itemId}). Use Give to me or To send.`);
+        });
+        this.itemResults.appendChild(row);
+      }
+    }
+    this.itemResults.style.display = "";
   }
 
   private run(cmd: string): void {
