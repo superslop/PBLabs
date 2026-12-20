@@ -348,7 +348,7 @@ export class Bot implements Actor {
     const me = this.feet(_a);
     this.firingT = Math.max(0, this.firingT - dt);
 
-    if (this.state === "combat" && this.target) {
+    if (!this.holding && this.state === "combat" && this.target) {
       const tp = this.target.feet(_b);
       const dist = Math.hypot(tp.x - me.x, tp.z - me.z);
       this.aimAt(dt, now);
@@ -403,6 +403,11 @@ export class Bot implements Actor {
   }
 
   private perceive(now: number): void {
+    if (this.objective) {
+      this.targetVisible = false;
+      if (this.state === "combat" || this.state === "investigate") this.state = "patrol";
+      return;
+    }
     const eye = this.eye(_eye);
     const fx = -Math.sin(this.yawV), fz = -Math.cos(this.yawV);
     let best: Actor | null = null;
@@ -579,8 +584,8 @@ export class Bot implements Actor {
   private pickGoal(me: THREE.Vector3): number {
     const nav = this.host.nav;
     if (!nav) return -1;
-    if (this.state === "investigate") return nav.nearest(this.lastSeen, 3);
     if (this.objective) return nav.nearest(this.objective, 3);
+    if (this.state === "investigate") return nav.nearest(this.lastSeen, 3);
     const r = Math.random();
     if (r < 0.45) {
       const spawns = this.host.enemySpawns(this.team);
@@ -602,11 +607,11 @@ export class Bot implements Actor {
       return this.state === "investigate" ? this.lastSeen : sp ? sp.feet : null;
     }
     // at the objective: nothing left to walk (Game starts the hold)
-    if (this.objective && this.state !== "investigate" && Math.hypot(this.objective.x - me.x, this.objective.z - me.z) < 1.0) return null;
+    if (this.objective && Math.hypot(this.objective.x - me.x, this.objective.z - me.z) < 1.0) return null;
     this.repathIn -= dt;
     if (!this.path.length && this.direct && this.repathIn > 0) return this.direct;
     if (!this.path.length || this.pathIdx >= this.path.length || this.repathIn <= 0) {
-      this.repathIn = this.state === "investigate" ? 2.5 : this.objective ? 3 : 12;
+      this.repathIn = this.objective ? 3 : this.state === "investigate" ? 2.5 : 12;
       // a spawn can sit farther than 3 cells from every node (or in a piece the graph does not link): look wider before giving up
       let start = nav.nearest(me, 3);
       if (start < 0) start = nav.nearest(me, 10);

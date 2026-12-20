@@ -1,5 +1,5 @@
 // Bomb Mission bots: one attacker carries the C4 to a site and holds the plant (BOMB.plantTime), the defender nearest to the planted
-// bomb walks there and holds the defuse (BOMB.defuseTime); a shot at them (combat) breaks the hold. [RECRIADO]: the PB AI has no
+// bomb walks there and holds the defuse (BOMB.defuseTime); seeing an enemy does not break the objective hold. [RECRIADO]: the PB AI has no
 // decoded bomb behaviour; the reach for bots is looser than the player reach (2.5 m, |dy| < 1.2) because the path ends on the
 // nearest nav node, not on the site. Pure logic (no three / rapier) so the P2P test can drive it.
 //
@@ -31,6 +31,7 @@ export interface BotBombIO<B extends BombBot> {
 
 /** a request the server may drop (round ending, C4 already down): ask again no sooner than this */
 const RETRY_S = 2;
+const DEFUSER_TIMEOUT_S = 10;
 
 export class BotBombDriver<B extends BombBot> {
   private site: { area: number; pos: Vec3 } | null = null;
@@ -38,6 +39,8 @@ export class BotBombDriver<B extends BombBot> {
   carrier: B | null = null;
   defuser: B | null = null;
   private hold = 0;
+  private defuserSince = 0;
+  private triedDefusers = new Set<string>();
   private askedAt = -Infinity;
   private clock = 0;
 
@@ -72,10 +75,10 @@ export class BotBombDriver<B extends BombBot> {
       return Math.hypot(f[0] - p[0], f[2] - p[2]) < 2.5 && Math.abs(f[1] - p[1]) < 1.2;
     };
     for (const bot of bots) if (bot !== this.carrier && bot !== this.defuser) { this.io.goto(bot, null); bot.holding = false; bot.holdKind = null; }
-    if (this.round !== round) { this.round = round; this.site = null; this.carrier = null; this.defuser = null; this.hold = 0; this.askedAt = -Infinity; }
+    if (this.round !== round) { this.round = round; this.site = null; this.carrier = null; this.defuser = null; this.hold = 0; this.triedDefusers.clear(); this.askedAt = -Infinity; }
 
     if (b.state === "idle") {
-      this.stopHold(this.defuser); this.defuser = null;
+      this.stopHold(this.defuser); this.defuser = null; this.triedDefusers.clear();
       if (b.sites.length === 0) return;
       if (!this.carrier?.alive) {
         this.stopHold(this.carrier);
@@ -89,7 +92,7 @@ export class BotBombDriver<B extends BombBot> {
       this.site ??= b.sites[Math.floor(Math.random() * b.sites.length)];
       const site = this.site;
       this.io.goto(c, site.pos);
-      c.holding = !c.inCombat && reach(c, site.pos);
+      c.holding = reach(c, site.pos);
       c.holdKind = c.holding ? "plant" : null;
       if (c.holding) {
         this.hold += dt;
@@ -103,23 +106,38 @@ export class BotBombDriver<B extends BombBot> {
     } else if (b.state === "planted" && b.planted) {
       this.stopHold(this.carrier); this.carrier = null;
       const planted = b.planted;
+      if (this.defuser?.alive && this.clock - this.defuserSince >= DEFUSER_TIMEOUT_S && !reach(this.defuser, planted.pos)
+        && bots.some((x) => x.alive && x.team !== b.attackers && x !== this.defuser && !this.triedDefusers.has(x.id))) {
+        this.triedDefusers.add(this.defuser.id);
+        this.stopHold(this.defuser);
+        this.defuser = null;
+      }
       if (!this.defuser?.alive) {
         this.stopHold(this.defuser);
         const pref = this.preferDefuser ? bots.find((x) => x.id === this.preferDefuser && x.alive && x.team !== b.attackers) : undefined;
         let best: B | null = pref ?? null, bd = Infinity;
         if (!best) for (const x of bots) {
-          if (!x.alive || x.team === b.attackers) continue;
+          if (!x.alive || x.team === b.attackers || this.triedDefusers.has(x.id)) continue;
           const f = this.io.feet(x);
           const d = Math.hypot(f[0] - planted.pos[0], f[1] - planted.pos[1], f[2] - planted.pos[2]);
           if (d < bd) { bd = d; best = x; }
         }
+        if (!best) {
+          this.triedDefusers.clear();
+          for (const x of bots) {
+            if (!x.alive || x.team === b.attackers) continue;
+            const f = this.io.feet(x);
+            const d = Math.hypot(f[0] - planted.pos[0], f[1] - planted.pos[1], f[2] - planted.pos[2]);
+            if (d < bd) { bd = d; best = x; }
+          }
+        }
         this.preferDefuser = null;
-        this.defuser = best; this.hold = 0;
+        this.defuser = best; this.defuserSince = this.clock; this.hold = 0;
       }
       const d = this.defuser;
       if (!d) return;
       this.io.goto(d, planted.pos);
-      d.holding = !d.inCombat && reach(d, planted.pos);
+      d.holding = reach(d, planted.pos);
       d.holdKind = d.holding ? "defuse" : null;
       if (d.holding) {
         this.hold += dt;
